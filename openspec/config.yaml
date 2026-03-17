@@ -1,0 +1,13 @@
+schema: spec-driven
+
+context: |
+    Domain: Omnichannel customer care
+    Architecture: Hexagonal, SOLID, DRY, YAGNI, GRASP, CQRS
+    Tech stack: Java, Spring Boot, Project Reactor, MySQL, Redis, Lombok, MapStruct
+    API: Typespec, OpenAPI
+    Testing: Testcontainers, JUnit 5, Mockito, Toxiproxy, Awaitility
+rules: |
+    Sort properties in pom.xml alphabetically.
+    Versions in pom.xml must be moved to properties.
+    Use java records and pattern matching for domain entities and DTO classes.
+    JPA table names must be singular. 
