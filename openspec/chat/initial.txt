@@ -1,0 +1,63 @@
+Общая формулировка задачи:
+Create Spring boot application, with simple crud controller, but in the scope of this task you have to implement Optimistic and pesimistic locking,
+use Spring data JPA and Hibernate, compare aproaches, measure timing, measures errors, create summary.
+
+Модель данных @database/ddl.sql.
+Спецификация typespec @src/main/resources/api/transaction.tsp (interface Transactions).
+Из спецификации typespec сгенерированы классы (интерфейс и DTO) с помощью openapi-generator-maven-plugin:
+@target/generated-sources/openapi/src/main/java/ua/telesens/o320/ai/t01/infrastructure/adapter/agent/api/TransactionApi.java
+@target/generated-sources/openapi/src/main/java/ua/telesens/o320/ai/t01/infrastructure/adapter/agent/api/dto/CreateTransactionRequest.java
+@target/generated-sources/openapi/src/main/java/ua/telesens/o320/ai/t01/infrastructure/adapter/agent/api/dto/CreateTransactionResponse.java
+@target/generated-sources/openapi/src/main/java/ua/telesens/o320/ai/t01/infrastructure/adapter/agent/api/dto/ErrorResponse.java
+@target/generated-sources/openapi/src/main/java/ua/telesens/o320/ai/t01/infrastructure/adapter/agent/api/dto/LockType.java
+@target/generated-sources/openapi/src/main/java/ua/telesens/o320/ai/t01/infrastructure/adapter/agent/api/dto/TransactionSummary.java
+@target/generated-sources/openapi/src/main/java/ua/telesens/o320/ai/t01/infrastructure/adapter/agent/api/dto/CleanRequest.java
+
+Persistence c применением Spring JPA/Hibernate, Mysql.
+Необходимо сделать две реализации репозитрия для Balance: одна с optimistic lock для баланса (с применением @Version).
+Другая реализация - с pessimistiс lock (select .. for update).
+В сервисе требуется реализовать три операции:
+1. clean - очищает все таблицы, создает аккаунты с accountId от 1 до N, где N - задано параметром "accounts", баланс 0
+2. create - создает транзакцию, действия следующие:
+- в зависимости от параметра lockType использует репозитарий с оптимистической или пессимистической блокировкой
+- находит баланс (findById) для аккаунта с меньшим accountId
+- находит баланс для аккаунта с большим accountId, такой порядок вычитывания уменьшает вероятность deadlock
+- уменьшает баланс accountId1 на сумму amount и увеличивает баланс accountId1 на эту сумму
+- добавляет запись в TRANSACTION и две записи в BALANCE_HIST (для одного и второго аккаунта)
+- если параметр delayInMillis > 0 то sleep на заданное число миллисекунд
+3. summary - возвращает суммарный баланс всех аккаунтов и число транзакций.
+
+Ожидается, что контроллер реализует интерфейс AgentsApi. В контроллере необходимо реализовать количество попыток
+(0 - без retry) для transient ошибок (OptimisticLockException, deadlock etc).
+Фактическое количество попыток и transId следует вернуть в CreateTransactionResponse.
+
+Нагрузочные тесты с применением testcontainers и, возможно, JUnitPerf
+Параметры тестов:
+1. threads=1, transactions=1000, accounts=5, delayInMillis=0, retryCount=100, lock=optimistic
+2. threads=1, transactions=1000, accounts=5, delayInMillis=0, retryCount=100, lock=pessimistic
+3. threads=5, transactions=1000, accounts=5, delayInMillis=0, retryCount=100, lock=optimistic
+4. threads=5, transactions=1000, accounts=5, delayInMillis=0, retryCount=100, lock=pessimistic
+
+Сценарий нагрузочного теста:
+1. вызывается операция clean с параметром ${accounts}
+2. через пул из ${threads} потоков создается ${transactions} транзакций (accountId1 и accounId2 от 1 до 5 и accountId1 != accounId2), сумма 1000, блокировка ${lock}, c параметрами ${delayInMillis} и ${retryCount}
+3. когда транзакции завершены, вызывается операция summary. Успех если суммарный баланс 0
+
+В результате для каждого теста необходимо рассчитать:
+- кол-во успешных транзакций,
+- длительность теста,
+- среднюю длительность транзакции
+- среднее и максимальное количество попыток
+Сформировать отчет с параметрами теста и результатами в md формате.
+Если есть вопросы, задайте в конце файла design.md.
+
+## Open Questions
+
+1. Should `delayInMillis` sleep occur before or after both balance reads? The spec says "if `delayInMillis > 0` then sleep" — assumed to be between reads and write to maximize contention window.
+Answers: between reads and write to maximize contention window
+2. Should `clean` operation reset MySQL auto-increment sequences for `TRANS_ID` etc.? Not specified — implement as `DELETE FROM` without resetting sequence (IDs will grow across test runs).
+Answer: use truncate table (faster than delete)
+3. Report file location: `target/load-test-report/report.md`? Or printed to test stdout? — Assumed file output so it survives test run review.
+Answer: file output
+
+
