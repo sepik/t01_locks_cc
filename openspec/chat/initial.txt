@@ -54,7 +54,7 @@ Persistence c применением Spring JPA/Hibernate, Mysql.
 ## Open Questions
 
 1. Should `delayInMillis` sleep occur before or after both balance reads? The spec says "if `delayInMillis > 0` then sleep" — assumed to be between reads and write to maximize contention window.
-Answers: between reads and write to maximize contention window
+Answer: between reads and write to maximize contention window
 2. Should `clean` operation reset MySQL auto-increment sequences for `TRANS_ID` etc.? Not specified — implement as `DELETE FROM` without resetting sequence (IDs will grow across test runs).
 Answer: use truncate table (faster than delete)
 3. Report file location: `target/load-test-report/report.md`? Or printed to test stdout? — Assumed file output so it survives test run review.
